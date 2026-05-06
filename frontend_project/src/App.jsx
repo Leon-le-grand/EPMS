@@ -1,7 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 
 function App() {
   const [activePage, setActivePage] = useState('employee')
+  const [employees, setEmployees] = useState([])
+  const [loading, setLoading] = useState(false)
+  const [message, setMessage] = useState('')
   const [formData, setFormData] = useState({
     employeeNumber: '',
     firstName: '',
@@ -14,7 +18,25 @@ function App() {
     department: '',
   })
 
-  const [employees, setEmployees] = useState([])
+  const menuItems = [
+    { key: 'employee', label: 'Employee' },
+    { key: 'department', label: 'Department' },
+    { key: 'salaryReports', label: 'Salary Reports' },
+    { key: 'logout', label: 'Logout' },
+  ]
+
+  useEffect(() => {
+    getEmployees()
+  }, [])
+
+  async function getEmployees() {
+    try {
+      const response = await axios.get('http://localhost:1000/employees')
+      setEmployees(response.data)
+    } catch (error) {
+      setMessage('Could not load employees from the backend.')
+    }
+  }
 
   function handleChange(event) {
     const { name, value } = event.target
@@ -25,32 +47,50 @@ function App() {
     })
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
 
     if (
       !formData.employeeNumber ||
       !formData.firstName ||
       !formData.lastName ||
+      !formData.address ||
+      !formData.position ||
+      !formData.telephone ||
+      !formData.gender ||
+      !formData.hiredDate ||
       !formData.department
     ) {
-      alert('Please fill in employee number, first name, last name, and department.')
+      setMessage('Please fill in all employee fields.')
       return
     }
 
-    setEmployees([...employees, formData])
+    try {
+      setLoading(true)
+      setMessage('')
 
-    setFormData({
-      employeeNumber: '',
-      firstName: '',
-      lastName: '',
-      address: '',
-      position: '',
-      telephone: '',
-      gender: '',
-      hiredDate: '',
-      department: '',
-    })
+      const response = await axios.post('http://localhost:1000/employees', formData)
+
+      setEmployees([...employees, response.data])
+
+      setFormData({
+        employeeNumber: '',
+        firstName: '',
+        lastName: '',
+        address: '',
+        position: '',
+        telephone: '',
+        gender: '',
+        hiredDate: '',
+        department: '',
+      })
+
+      setMessage('Employee added successfully.')
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Could not save employee.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   function handleClear() {
@@ -65,14 +105,9 @@ function App() {
       hiredDate: '',
       department: '',
     })
-  }
 
-  const menuItems = [
-    { key: 'employee', label: 'Employee' },
-    { key: 'department', label: 'Department' },
-    { key: 'salaryReports', label: 'Salary Reports' },
-    { key: 'logout', label: 'Logout' },
-  ]
+    setMessage('')
+  }
 
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-8 text-slate-900">
@@ -108,7 +143,7 @@ function App() {
           </h1>
           <p className="mt-2 text-sm text-slate-300">
             {activePage === 'employee' &&
-              'Enter employee data and display it in the table below. This is frontend only for now.'}
+              'This form now sends employee data to the Express and MongoDB backend.'}
             {activePage === 'department' &&
               'This page will be used later to manage department code and department name.'}
             {activePage === 'salaryReports' &&
@@ -123,6 +158,12 @@ function App() {
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="rounded-2xl bg-white p-6 shadow-sm">
                 <h2 className="mb-4 text-2xl font-semibold">Add Employee</h2>
+
+                {message && (
+                  <p className="mb-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700">
+                    {message}
+                  </p>
+                )}
 
                 <form onSubmit={handleSubmit} className="grid gap-4">
                   <div>
@@ -237,9 +278,10 @@ function App() {
                   <div className="flex gap-3 pt-2">
                     <button
                       type="submit"
-                      className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white"
+                      disabled={loading}
+                      className="rounded-lg bg-blue-600 px-4 py-2 font-medium text-white disabled:opacity-60"
                     >
-                      Add Employee
+                      {loading ? 'Saving...' : 'Add Employee'}
                     </button>
                     <button
                       type="button"
@@ -257,8 +299,9 @@ function App() {
                 <div className="space-y-3 text-sm text-slate-600">
                   <p>1. Fill in the employee information.</p>
                   <p>2. Click Add Employee.</p>
-                  <p>3. The data is stored in React state for this page only.</p>
-                  <p>4. Later, we can connect this form to MongoDB in the backend.</p>
+                  <p>3. The form sends data to the Express backend.</p>
+                  <p>4. The backend saves the employee in MongoDB.</p>
+                  <p>5. The table below loads employee records from MongoDB.</p>
                 </div>
               </section>
             </div>
@@ -288,12 +331,12 @@ function App() {
                           colSpan="9"
                           className="border border-slate-300 px-3 py-4 text-center text-slate-500"
                         >
-                          No employee data added yet.
+                          No employee data found in MongoDB yet.
                         </td>
                       </tr>
                     ) : (
-                      employees.map((employee, index) => (
-                        <tr key={index} className="odd:bg-white even:bg-slate-50">
+                      employees.map((employee) => (
+                        <tr key={employee._id} className="odd:bg-white even:bg-slate-50">
                           <td className="border border-slate-300 px-3 py-2">{employee.employeeNumber}</td>
                           <td className="border border-slate-300 px-3 py-2">{employee.firstName}</td>
                           <td className="border border-slate-300 px-3 py-2">{employee.lastName}</td>
@@ -301,7 +344,9 @@ function App() {
                           <td className="border border-slate-300 px-3 py-2">{employee.position}</td>
                           <td className="border border-slate-300 px-3 py-2">{employee.telephone}</td>
                           <td className="border border-slate-300 px-3 py-2">{employee.gender}</td>
-                          <td className="border border-slate-300 px-3 py-2">{employee.hiredDate}</td>
+                          <td className="border border-slate-300 px-3 py-2">
+                            {employee.hiredDate ? employee.hiredDate.slice(0, 10) : ''}
+                          </td>
                           <td className="border border-slate-300 px-3 py-2">{employee.department}</td>
                         </tr>
                       ))
